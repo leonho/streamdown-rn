@@ -1,6 +1,6 @@
 /**
  * StreamdownRN - React Native Streaming Markdown Renderer
- * 
+ *
  * A streaming-first markdown renderer with dynamic component injection,
  * inspired by Vercel's Streamdown but built specifically for React Native.
  */
@@ -29,7 +29,7 @@ function getTheme(
 } {
   let baseConfig: ThemeConfig;
   let baseMarkdownStyles: any;
-  
+
   if (typeof theme === 'object') {
     // Custom theme object - use light styles as base (more neutral)
     baseConfig = theme;
@@ -41,12 +41,12 @@ function getTheme(
     baseConfig = darkTheme;
     baseMarkdownStyles = darkMarkdownStyles;
   }
-  
+
   // Deep merge style overrides
   const mergedStyles = styleOverrides
     ? { ...baseMarkdownStyles, ...styleOverrides }
     : baseMarkdownStyles;
-  
+
   return {
     config: baseConfig,
     markdownStyles: mergedStyles,
@@ -68,15 +68,6 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
 }) => {
   // Maintain incomplete tag state for performance optimization
   const incompleteTagStateRef = useRef(INITIAL_INCOMPLETE_STATE);
-  
-  console.log('🚀 StreamdownRN called with:', {
-    textLength: children?.length || 0,
-    textPreview: children?.substring(0, 200),
-    hasRegistry: !!componentRegistry,
-    theme,
-    stateStackSize: incompleteTagStateRef.current.stack.length,
-    earliestPosition: incompleteTagStateRef.current.earliestPosition,
-  });
 
   // Process markdown with streaming optimizations
   const processedContent = useMemo(() => {
@@ -86,58 +77,30 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
       return { markdown: '', components: [] };
     }
 
-    console.log('🔄 Processing markdown content...');
-    
     // Update incomplete tag state incrementally
     const newState = updateIncompleteTagState(incompleteTagStateRef.current, children);
     incompleteTagStateRef.current = newState;
-    
+
     // Notify state update callback (for debugging)
     if (onStateUpdate) {
       onStateUpdate(newState);
     }
-    
-    console.log('📊 Incomplete tag state:', {
-      stackSize: newState.stack.length,
-      earliestPosition: newState.earliestPosition,
-      tagCounts: newState.tagCounts,
-      processingFromPosition: newState.earliestPosition,
-    });
 
     // IMPORTANT: Extract partial components FIRST (before hiding incomplete syntax)
     const partialResult = extractPartialComponents(children, componentRegistry);
-    
-    console.log('📊 Partial components extraction (BEFORE optimization):', {
-      componentsFound: partialResult.components.length,
-      componentNames: partialResult.components.map(c => c.name),
-      availableFields: partialResult.components.map(c => Object.keys(c.props))
-    });
-    
+
     // Fix incomplete markdown for streaming (pass state and registry for optimization)
     const optimizedMarkdown = optimizeForStreaming(partialResult.markdown, newState, componentRegistry);
-    
-    console.log('✅ Optimized markdown:', optimizedMarkdown.substring(0, 300));
-    
+
     // Extract complete components
     const completeResult = extractComponents(optimizedMarkdown, componentRegistry, onComponentError);
-    
-    console.log('📊 Complete components extraction:', {
-      componentsFound: completeResult.components.length,
-      componentNames: completeResult.components.map(c => c.name)
-    });
-    
+
     // Combine results: partials first (so they render before complete ones)
     const result = {
       markdown: completeResult.markdown,
       components: [...partialResult.components, ...completeResult.components],
     };
-    
-    console.log('📊 Total extraction result:', {
-      partialComponents: partialResult.components.length,
-      completeComponents: completeResult.components.length,
-      totalComponents: result.components.length
-    });
-    
+
     // Notify component extraction update (for debugging)
     if (onComponentExtractionUpdate) {
       // Check for empty components in the markdown
@@ -146,7 +109,7 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
         const match = marker.match(/__EMPTY_COMPONENT__([^_]+)__/);
         return match ? match[1] : '';
       }).filter(Boolean);
-      
+
       onComponentExtractionUpdate({
         emptyComponents,
         partialComponents: partialResult.components.map(c => ({
@@ -160,7 +123,7 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
         lastJSONCleanup: getLastJSONCleanup(),
       });
     }
-    
+
     return result;
   }, [children, componentRegistry, onComponentError]);
 
@@ -172,7 +135,7 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
   // Render component instances
   const renderComponent = useCallback((componentInstance: ComponentInstance) => {
     const { component: Component, props, id, name } = componentInstance;
-    
+
     try {
       // Render inline without extra wrapper View for truly inline components
       return <Component key={id} {...props} />;
@@ -183,9 +146,9 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
         error: error instanceof Error ? error : new Error(String(error)),
         props,
       };
-      
+
       onComponentError?.(componentError);
-      
+
       // Render error fallback inline
       return (
         <Text key={id} style={{ color: themeConfig.colors.link, fontSize: 14 }}>
@@ -208,23 +171,14 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
     // Always add this rule (even with 0 components) to handle skeleton markers
     rules.code_inline = (node: any, _children: any, _parent: any, styles: any) => {
         const codeContent = node.content || '';
-        
-        console.log('💻 code_inline rule triggered:', {
-          content: codeContent,
-          isComponentMarker: /__COMPONENT__/.test(codeContent),
-          isSkeletonMarker: /__SKELETON__/.test(codeContent)
-        });
 
         // Check if this is an empty component marker (component with no props yet)
         const emptyComponentMatch = codeContent.match(/__EMPTY_COMPONENT__([^_]+)__/);
         if (emptyComponentMatch && componentRegistry) {
           const componentName = emptyComponentMatch[1];
           const componentDef = componentRegistry.get(componentName);
-          
-          console.log('💀 Found empty component marker for:', componentName);
-          
+
           if (componentDef) {
-            console.log('✅ Rendering empty component (all fields will be skeletons):', componentName);
             const Component = componentDef.component;
             const propsWithTheme = { _theme: themeConfig };
             return <Component key={node.key} {...propsWithTheme} />;
@@ -235,43 +189,33 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
         const partialMatch = codeContent.match(/__PARTIAL_COMPONENT__([^_]+)__([^_]+)__/);
         if (partialMatch) {
           const componentId = partialMatch[1];
-          const componentName = partialMatch[2];
-          
-          console.log('🔄 Found partial component marker:', { componentId, componentName });
-          
+
           const componentInstance = componentMap.get(componentId);
-          
+
           if (componentInstance) {
-            console.log('✅ Rendering partial component:', componentInstance.name, 'with fields:', Object.keys(componentInstance.props));
             // Pass theme to component via props
             const propsWithTheme = { ...componentInstance.props, _theme: themeConfig };
             const Component = componentInstance.component;
             return <Component key={componentId} {...propsWithTheme} />;
           }
         }
-        
+
         // Check if this is a complete component marker
         const markerMatch = codeContent.match(/__COMPONENT__([^_]+)__([^_]+)__/);
-        
+
         if (markerMatch) {
           const componentId = markerMatch[1];
-          const componentName = markerMatch[2];
-          
-          console.log('🎯 Found complete component marker:', { componentId, componentName });
-          
+
           const componentInstance = componentMap.get(componentId);
-          
+
           if (componentInstance) {
-            console.log('✅ Rendering complete component:', componentInstance.name);
             // Pass theme to component via props
             const propsWithTheme = { ...componentInstance.props, _theme: themeConfig };
             const Component = componentInstance.component;
             return <Component key={componentId} {...propsWithTheme} />;
-          } else {
-            console.warn('⚠️ Component not found in map:', componentId);
           }
         }
-        
+
         // Not a component or skeleton marker, render as regular inline code
         return <Text key={node.key} style={styles.code_inline}>{codeContent}</Text>;
       };
@@ -279,47 +223,26 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
     if (processedContent.components.length > 0) {
       // Custom paragraph renderer that keeps components inline
       rules.paragraph = (node: any, children: any, _parent: any, styles: any) => {
-        // DEBUG: Log what we receive
-        console.log('📝 Paragraph rule triggered:', {
-          nodeContent: node.content?.substring(0, 200),
-          nodeType: node.type,
-          childrenCount: React.Children.count(children),
-          nodeKeys: Object.keys(node),
-          fullNode: node, // Log the entire node object
-        });
-        
         // Check if this paragraph contains component markers
         // NOTE: Backticks are stripped by markdown parser, match raw markers
         const textContent = node.content || '';
         const hasComponentMarker = /__COMPONENT__/.test(textContent);
-        
-        console.log('🔍 Has component marker?', hasComponentMarker);
-        console.log('🔍 Text content preview:', textContent.substring(0, 300));
-        console.log('🔍 Full node content:', node.content);
-        console.log('🔍 Children content:', children);
-        console.log('🔍 Children type:', typeof children);
-        console.log('🔍 Children length:', Array.isArray(children) ? children.length : 'not array');
-        
+
         if (!hasComponentMarker) {
           // Regular paragraph without components
           return <Text key={node.key} style={styles.paragraph}>{children}</Text>;
         }
-        
-        console.log('✨ Parsing paragraph with components...');
-        
+
         // Parse paragraph and render text + components inline
         const segments: any[] = [];
         // Match WITHOUT backticks: __COMPONENT__ID__NAME__
         const markerPattern = /__COMPONENT__([^_]+)__([^_]+)__/g;
         let lastIndex = 0;
         let match;
-        
+
         while ((match = markerPattern.exec(textContent)) !== null) {
           const componentId = match[1];
-          const componentName = match[2];
-          
-          console.log('🎯 Matched component:', { componentId, componentName, matchIndex: match.index });
-          
+
           // Add text before component
           if (match.index > lastIndex) {
             segments.push({
@@ -327,7 +250,7 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
               content: textContent.substring(lastIndex, match.index)
             });
           }
-          
+
           // Add component
           const componentInstance = componentMap.get(componentId);
           if (componentInstance) {
@@ -336,10 +259,10 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
               content: componentInstance
             });
           }
-          
+
           lastIndex = match.index + match[0].length;
         }
-        
+
         // Add remaining text
         if (lastIndex < textContent.length) {
           segments.push({
@@ -347,12 +270,7 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
             content: textContent.substring(lastIndex)
           });
         }
-        
-        console.log('📦 Segments created:', segments.length, segments.map(s => ({
-          type: s.type,
-          contentPreview: s.type === 'text' ? s.content.substring(0, 50) : s.content.name
-        })));
-        
+
         // Render all segments in a single Text component for true inline flow
         return (
           <Text key={node.key} style={styles.paragraph}>
@@ -360,7 +278,6 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
               if (segment.type === 'text') {
                 return <Text key={`text-${idx}`}>{segment.content}</Text>;
               } else {
-                console.log('🎨 Rendering component inline:', segment.content.name);
                 return renderComponent(segment.content);
               }
             })}
@@ -373,7 +290,7 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
     rules.fence = (node: any, _children: any, _parent: any, _styles: any) => {
       const language = node.sourceInfo || '';
       const code = node.content || '';
-      
+
       return (
         <CodeBlock
           key={node.key}
@@ -391,7 +308,7 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
           {children}
         </View>
       );
-      
+
       return <TableWrapper key={`wrapper-${node.key}`}>{TableComponent}</TableWrapper>;
     };
 
@@ -408,12 +325,6 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
     return null;
   }
 
-  console.log('🎯 About to render markdown:', {
-    markdownLength: markdownWithPlaceholders.length,
-    markdownPreview: markdownWithPlaceholders.substring(0, 500),
-    componentsCount: processedContent.components.length
-  });
-
   return (
     <View style={[{ flex: 1 }, style]}>
       <MarkdownRenderer
@@ -427,7 +338,7 @@ export const StreamdownRN: React.FC<StreamdownRNProps> = React.memo(({
   );
 }, (prevProps, nextProps) => {
   // Only re-render if children, theme, or styleOverrides change
-  return prevProps.children === nextProps.children && 
+  return prevProps.children === nextProps.children &&
          prevProps.theme === nextProps.theme &&
          prevProps.styleOverrides === nextProps.styleOverrides;
 });

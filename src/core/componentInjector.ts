@@ -1,6 +1,6 @@
 /**
  * Component Injector
- * 
+ *
  * Parses and injects dynamic components from markdown using the existing registry pattern.
  * Supports the {{component: "Name", props: {...}}} syntax.
  */
@@ -66,8 +66,6 @@ export function extractComponents(
     return { markdown, components: [] };
   }
 
-  console.log('🔍 extractComponents called with markdown:', markdown);
-
   const components: ComponentInstance[] = [];
   let processedMarkdown = markdown;
 
@@ -82,7 +80,6 @@ export function extractComponents(
     // Extract balanced JSON for props
     const jsonResult = extractBalancedJSON(markdown, propsStartIndex);
     if (!jsonResult) {
-      console.warn(`Failed to extract props JSON for component '${componentName}'`);
       continue;
     }
 
@@ -90,7 +87,6 @@ export function extractComponents(
     // Check for closing }}
     const afterPropsIndex = jsonResult.endIndex;
     if (markdown.substring(afterPropsIndex, afterPropsIndex + 2) !== '}}') {
-      console.warn(`Missing closing }} for component '${componentName}'`);
       continue;
     }
 
@@ -106,7 +102,6 @@ export function extractComponents(
       // Get component from registry
       const componentDef = registry.get(componentName);
       if (!componentDef) {
-        console.warn(`Component '${componentName}' not found in registry`);
         continue;
       }
 
@@ -122,7 +117,6 @@ export function extractComponents(
           props: propsJson,
         };
         onError?.(error);
-        console.warn('Failed to parse component props:', parseError);
         continue;
       }
 
@@ -135,7 +129,6 @@ export function extractComponents(
           props,
         };
         onError?.(error);
-        console.warn('Component props validation failed:', validation.errors);
         continue;
       }
 
@@ -164,7 +157,6 @@ export function extractComponents(
         props: propsJson,
       };
       onError?.(componentError);
-      console.error('Error processing component:', error);
     }
   }
 
@@ -177,7 +169,7 @@ export function extractComponents(
 /**
  * Inject component placeholders back into processed markdown
  * This is used by the renderer to know where to place components
- * 
+ *
  * We use a special marker that won't conflict with regular text
  * Note: Using inline code backticks to prevent markdown from processing the marker
  */
@@ -204,26 +196,14 @@ export function injectComponentPlaceholders(
       placeholder               // No newlines (fallback)
     ];
 
-    let replaced = false;
     for (const pattern of placeholderPatterns) {
       if (result.includes(pattern)) {
         // Replace with marker that has NO surrounding newlines
         result = result.replace(pattern, componentMarker);
-        replaced = true;
-        console.log(`🔧 Injecting component marker (stripped newlines): ${componentMarker}`);
         break;
       }
     }
-
-    if (!replaced) {
-      // Fallback: just replace the placeholder directly
-      result = result.replace(placeholder, componentMarker);
-      console.log(`🔧 Injecting component marker (no newlines found): ${componentMarker}`);
-    }
   });
-
-  console.log('📄 Final markdown with placeholders:', result.substring(0, 500));
-  console.log('📄 Full final markdown:', result);
 
   return result;
 }
@@ -247,8 +227,6 @@ export function extractPartialComponents(
     return { markdown, components: [] };
   }
 
-  console.log('🔍 extractPartialComponents called with markdown:', markdown.substring(0, 200));
-
   const components: ComponentInstance[] = [];
   let processedMarkdown = markdown;
   lastJSONCleanupDebug = null; // Reset for this extraction
@@ -260,20 +238,11 @@ export function extractPartialComponents(
   let match;
   while ((match = componentStartPattern.exec(markdown)) !== null) {
     const componentName = match[1];
-    console.log('🔍 Found component pattern:', componentName, 'at index:', match.index);
     const propsStartIndex = match.index + match[0].length;
 
     // Try to extract whatever JSON we have so far (might be incomplete)
     const remainingText = markdown.substring(propsStartIndex);
     const remainingTextUntrimmed = remainingText; // Store original before trim
-
-    console.log('🔍 Remaining text analysis:', {
-      propsStartIndex,
-      remainingTextLength: remainingText.length,
-      remainingTextPreview: remainingText.substring(0, 100),
-      markdownTotalLength: markdown.length,
-      expectedRemaining: markdown.length - propsStartIndex
-    });
 
     // Find where the props object likely ends (look for }})
     let propsEndIndex = -1;
@@ -327,19 +296,11 @@ export function extractPartialComponents(
       // Count how many closing braces we need
       let needsClosing = braceCount; // braceCount will be > 0 if incomplete
 
-      console.log('🔧 Cleaning incomplete JSON:', {
-        original: originalPropsJson,
-        inString,
-        braceCount,
-        needsClosing
-      });
-
       // Also check if we're in the middle of a string value
       if (inString) {
         const before = propsJson;
         propsJson += '"'; // Close the string
         cleanupSteps.push({ step: 'Close string', before, after: propsJson });
-        console.log('🔧 Closed string:', propsJson);
       }
 
       // Clean up incomplete field syntax
@@ -349,7 +310,6 @@ export function extractPartialComponents(
       propsJson = propsJson.replace(/,\s*""\s*$/, ''); // Remove comma + empty quotes
       if (beforeEmptyFieldCleanup !== propsJson) {
         cleanupSteps.push({ step: 'Remove trailing empty field name', before: beforeEmptyFieldCleanup, after: propsJson });
-        console.log('🔧 Removed trailing empty field name:', { before: beforeEmptyFieldCleanup, after: propsJson });
       }
 
       // Remove complete field name without colon/value: ,"n" or ,"name" (no colon after)
@@ -357,7 +317,6 @@ export function extractPartialComponents(
       propsJson = propsJson.replace(/,\s*"[^"]+"\s*$/, ''); // Remove comma + complete field name (no colon)
       if (beforeCompleteFieldNoColonCleanup !== propsJson) {
         cleanupSteps.push({ step: 'Remove complete field name without colon', before: beforeCompleteFieldNoColonCleanup, after: propsJson });
-        console.log('🔧 Removed complete field name without colon:', { before: beforeCompleteFieldNoColonCleanup, after: propsJson });
       }
 
       // Remove trailing incomplete field name: {"sym":"BTC","name or {"sym":"BTC","
@@ -366,7 +325,6 @@ export function extractPartialComponents(
       propsJson = propsJson.replace(/,\s*"[^"]*$/, ''); // Remove comma + incomplete field
       if (beforeFieldCleanup !== propsJson) {
         cleanupSteps.push({ step: 'Remove incomplete field after comma (no closing quote)', before: beforeFieldCleanup, after: propsJson });
-        console.log('🔧 Removed incomplete field after comma:', { before: beforeFieldCleanup, after: propsJson });
       }
 
       // Remove incomplete field name at start: {" or {"s or {"sym or {"s" or {"sym"
@@ -376,7 +334,6 @@ export function extractPartialComponents(
       propsJson = propsJson.replace(/^\{\s*"[^"]*"?\s*$/, '{'); // Remove opening quote + incomplete field
       if (beforeStartFieldCleanup !== propsJson) {
         cleanupSteps.push({ step: 'Remove incomplete field at start (no colon)', before: beforeStartFieldCleanup, after: propsJson });
-        console.log('🔧 Removed incomplete field at start (no colon):', { before: beforeStartFieldCleanup, after: propsJson });
       }
 
       // Remove field with colon at start (no value): {"sym": or {"name":
@@ -384,7 +341,6 @@ export function extractPartialComponents(
       propsJson = propsJson.replace(/^\{\s*"[^"]*"\s*:\s*$/, '{'); // Remove field name + colon at start
       if (beforeStartColonCleanup !== propsJson) {
         cleanupSteps.push({ step: 'Remove incomplete field at start (with colon)', before: beforeStartColonCleanup, after: propsJson });
-        console.log('🔧 Removed incomplete field at start (with colon):', { before: beforeStartColonCleanup, after: propsJson });
       }
 
       // Remove trailing field with colon + incomplete value: {"sym":"BTC","name":
@@ -392,7 +348,6 @@ export function extractPartialComponents(
       propsJson = propsJson.replace(/,\s*"[^"]*"\s*:\s*$/, ''); // Remove field name and colon
       if (beforeColonCleanup !== propsJson) {
         cleanupSteps.push({ step: 'Remove incomplete field with colon after comma', before: beforeColonCleanup, after: propsJson });
-        console.log('🔧 Removed incomplete field with colon after comma:', { before: beforeColonCleanup, after: propsJson });
       }
 
       // Remove trailing decimal point from numbers: 2. → 2, 45. → 45
@@ -400,7 +355,6 @@ export function extractPartialComponents(
       propsJson = propsJson.replace(/(\d)\.(?!\d)/g, '$1'); // Remove trailing decimal with no digits after
       if (beforeDecimalCleanup !== propsJson) {
         cleanupSteps.push({ step: 'Remove trailing decimal points', before: beforeDecimalCleanup, after: propsJson });
-        console.log('🔧 Removed trailing decimal points:', { before: beforeDecimalCleanup, after: propsJson });
       }
 
       // Now remove any remaining trailing comma (with optional whitespace)
@@ -408,7 +362,6 @@ export function extractPartialComponents(
       propsJson = propsJson.replace(/,\s*$/, ''); // Remove trailing comma + whitespace
       if (beforeCommaCleanup !== propsJson) {
         cleanupSteps.push({ step: 'Remove trailing comma', before: beforeCommaCleanup, after: propsJson });
-        console.log('🔧 Removed trailing comma:', { before: beforeCommaCleanup, after: propsJson });
       }
 
       // Add closing braces
@@ -417,7 +370,6 @@ export function extractPartialComponents(
       // Special case: If original text ends with }}, only add 1 closing brace
       // This handles: {{c:"Name",p:{...}} where we need 1 more } for the props object
       if (originalPropsJson.endsWith('}}')) {
-        console.log('🔧 Original ends with }}, only adding 1 closing brace');
         propsJson += '}';
         cleanupSteps.push({ step: 'Add 1 closing brace (text ends with }})', before: beforeClosingBraces, after: propsJson });
       } else {
@@ -432,7 +384,6 @@ export function extractPartialComponents(
       }
 
       isIncomplete = true;
-      console.log('🔧 Final JSON to parse:', propsJson);
 
       // Store cleanup steps for debugging
       lastJSONCleanupDebug = {
@@ -444,7 +395,6 @@ export function extractPartialComponents(
     } else {
       // Props object has closing brace
       propsJson = remainingText.substring(0, propsEndIndex + 1);
-      console.log('✅ Props object is complete:', { componentName, propsJson: propsJson.substring(0, 100) });
     }
 
     try {
@@ -458,7 +408,6 @@ export function extractPartialComponents(
       // Get component from registry
       const componentDef = registry.get(componentName);
       if (!componentDef) {
-        console.warn(`Component '${componentName}' not found in registry`);
         continue;
       }
 
@@ -468,13 +417,6 @@ export function extractPartialComponents(
       if (isIncomplete) {
         // For incomplete props, replace ALL of remainingText (untrimmed - includes trailing }})
         fullMatch = markdown.substring(match.index, match.index + match[0].length + remainingTextUntrimmed.length);
-        console.log('🔧 Incomplete component match:', {
-          matchStart: match.index,
-          matchLength: match[0].length,
-          remainingTextLength: remainingTextUntrimmed.length,
-          fullMatchLength: fullMatch.length,
-          fullMatch
-        });
       } else {
         // Props object has closing brace - check if component is complete
         const afterPropsIndex = propsStartIndex + propsEndIndex + 1;
@@ -482,7 +424,6 @@ export function extractPartialComponents(
 
         if (hasClosing) {
           // This is a COMPLETE component - skip it, let extractComponents handle it
-          console.log('✅ Component is complete, skipping in partial extraction:', componentName);
           continue;
         }
 
@@ -494,14 +435,6 @@ export function extractPartialComponents(
         }
 
         fullMatch = markdown.substring(match.index, endIndex);
-        console.log('🔧 Complete props but no }} match:', {
-          matchStart: match.index,
-          afterPropsIndex,
-          endIndex,
-          trailingBraces: endIndex - afterPropsIndex,
-          fullMatchLength: fullMatch.length,
-          fullMatch
-        });
       }
 
       // Create partial component instance (don't validate - allow partial props)
@@ -517,17 +450,9 @@ export function extractPartialComponents(
 
       components.push(componentInstance);
 
-      console.log('🔄 Partial component extracted:', {
-        componentName,
-        availableFields: Object.keys(props),
-        fieldCount: Object.keys(props).length,
-        isIncomplete
-      });
-
       // Replace with placeholder marker
       // IMPORTANT: Adjust match.index by positionOffset since previous replacements shifted positions
       const marker = `\`__PARTIAL_COMPONENT__${componentId}__${componentName}__\``;
-      const beforeReplacement = processedMarkdown;
       const matchIndexInProcessed = match.index + positionOffset;
 
       processedMarkdown =
@@ -539,21 +464,7 @@ export function extractPartialComponents(
       const lengthDelta = marker.length - fullMatch.length;
       positionOffset += lengthDelta;
 
-      console.log('🔄 Replaced partial component:', {
-        componentName,
-        originalPosition: match.index,
-        adjustedPosition: matchIndexInProcessed,
-        positionOffset,
-        lengthDelta,
-        fullMatchLength: fullMatch.length,
-        markerLength: marker.length,
-        beforeLength: beforeReplacement.length,
-        afterLength: processedMarkdown.length
-      });
-
     } catch (error) {
-      console.log('⏳ Props not yet parseable:', componentName, error);
-
       // Update cleanup debug info on failure
       if (lastJSONCleanupDebug) {
         lastJSONCleanupDebug.success = false;
@@ -563,12 +474,6 @@ export function extractPartialComponents(
       continue;
     }
   }
-
-  console.log('📊 extractPartialComponents result:', {
-    componentsFound: components.length,
-    resultMarkdown: processedMarkdown,
-    resultMarkdownLength: processedMarkdown.length
-  });
 
   return {
     markdown: processedMarkdown,

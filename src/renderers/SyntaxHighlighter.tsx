@@ -37,41 +37,23 @@ export const SyntaxHighlighter: React.FC<SyntaxHighlighterProps> = ({
   language,
   theme,
 }) => {
-  // Debug: log what SyntaxHighlighter receives
-  console.log('SyntaxHighlighter received:', {
-    codeLength: code?.length,
-    codePreview: code?.substring(0, 30),
-    language,
-    theme,
-  });
-  
   const colors = theme === 'dark' ? darkColors : lightColors;
 
   // Highlight the code
   let highlighted;
   try {
-    // Debug: check if language is registered
+    // Check if language is registered
     const langDef = language ? hljs.getLanguage(language) : null;
-    console.log('Language check:', { language, hasLangDef: !!langDef });
-    
+
     if (language && langDef) {
       // highlight.js v11 API: highlight(languageName, code, ignoreIllegals)
-      console.log('About to highlight with:', { 
-        codeLength: code.length, 
-        languageParam: language 
-      });
       // Correct API: language FIRST, then code
       highlighted = hljs.highlight(language, code, true);
     } else {
-      console.log('Using auto-detect');
       highlighted = hljs.highlightAuto(code);
     }
-    
-    // Debug: log the highlighted HTML
-    console.log('Highlighted HTML:', highlighted.value.substring(0, 200));
   } catch (error) {
     // If highlighting fails, return plain text
-    console.error('Highlighting error:', error);
     return (
       <Text style={[styles.code, { color: colors.default }]}>
         {code}
@@ -86,11 +68,11 @@ export const SyntaxHighlighter: React.FC<SyntaxHighlighterProps> = ({
 
     // Simple approach: split by tags and process each part
     let currentPos = 0;
-    
+
     while (currentPos < html.length) {
       // Look for next opening tag
       const nextOpenTag = html.indexOf('<span', currentPos);
-      
+
       if (nextOpenTag === -1) {
         // No more tags, add remaining text
         const remaining = html.substring(currentPos);
@@ -99,33 +81,33 @@ export const SyntaxHighlighter: React.FC<SyntaxHighlighterProps> = ({
         }
         break;
       }
-      
+
       // Add text before the tag
       if (nextOpenTag > currentPos) {
         const textBefore = html.substring(currentPos, nextOpenTag);
         nodes.push(textBefore);
       }
-      
+
       // Extract class name
       const classStart = html.indexOf('class="hljs-', nextOpenTag);
       if (classStart === -1) break;
-      
+
       const classNameStart = classStart + 12; // length of 'class="hljs-'
       const classNameEnd = html.indexOf('"', classNameStart);
       if (classNameEnd === -1) break;
-      
+
       const className = html.substring(classNameStart, classNameEnd);
-      
+
       // Find content start (after >)
       const contentStart = html.indexOf('>', classNameEnd) + 1;
       if (contentStart === 0) break;
-      
+
       // Find matching closing tag
       const closeTag = html.indexOf('</span>', contentStart);
       if (closeTag === -1) break;
-      
+
       const content = html.substring(contentStart, closeTag);
-      
+
       // Determine color
       let color = colors.default;
       if (className.includes('keyword')) {
@@ -143,7 +125,7 @@ export const SyntaxHighlighter: React.FC<SyntaxHighlighterProps> = ({
       } else if (className.includes('operator') || className.includes('built_in')) {
         color = colors.operator;
       }
-      
+
       // Add colored text (recursively parse if it contains more spans)
       if (content.includes('<span')) {
         nodes.push(
@@ -158,7 +140,7 @@ export const SyntaxHighlighter: React.FC<SyntaxHighlighterProps> = ({
           </Text>
         );
       }
-      
+
       currentPos = closeTag + 7; // length of '</span>'
     }
 

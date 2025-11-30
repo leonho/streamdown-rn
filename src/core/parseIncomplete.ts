@@ -1,6 +1,6 @@
 /**
  * Incomplete Markdown Parser
- * 
+ *
  * Handles incomplete markdown gracefully during streaming.
  * Inspired by Streamdown's approach but adapted for React Native.
  */
@@ -24,27 +24,23 @@ export function fixIncompleteMarkdown(
 
   // Always hide incomplete markers (even when stack is empty)
   text = hideIncompleteCodeBlockMarkers(text);
-  
+
   const { cleanText } = hideIncompleteComponents(text, registry);
   text = cleanText;
 
   // If we have state and no incomplete tags, skip completion processing
   if (state && state.stack.length === 0) {
-    console.log('✅ No incomplete tags - skipping completion processing');
     return text;
   }
 
   // If we have state, we can skip processing text before earliestPosition
   const startPos = state ? state.earliestPosition : 0;
-  
+
   // Only process the portion that needs fixing
   if (startPos > 0 && startPos < text.length) {
     const unchangedPart = text.substring(0, startPos);
     const needsFixing = text.substring(startPos);
-    
-    console.log('🔄 Performance: Only processing from position', startPos, 
-                'out of', text.length, 'characters');
-    
+
     return unchangedPart + processMarkdown(needsFixing, true, state?.inCodeBlock || false, registry);
   }
 
@@ -68,13 +64,8 @@ function processMarkdown(text: string, skipHiding = false, inCodeBlock = false, 
     processedText = hideIncompleteCodeBlockMarkers(processedText);
 
     // Hide incomplete component syntax
-    const { cleanText, bufferedComponent } = hideIncompleteComponents(processedText, registry);
+    const { cleanText } = hideIncompleteComponents(processedText, registry);
     processedText = cleanText;
-    
-    // Log if we're buffering anything
-    if (bufferedComponent) {
-      console.log('🚫 Hiding incomplete component from display');
-    }
   }
 
   // If we're inside a code block, skip all markdown fixes (code is raw)
@@ -115,19 +106,18 @@ function processMarkdown(text: string, skipHiding = false, inCodeBlock = false, 
 function hideIncompleteCodeBlockMarkers(text: string): string {
   // Check if text ends with 1, 2, or 3 backticks
   const match = text.match(/(```?)$/);
-  
+
   if (match) {
     const backticks = match[1];
-    
+
     // Only hide if it's JUST the backticks (no language identifier yet)
     // This allows ```j to show the code block starting to form
     if (backticks.length <= 3) {
       const beforeBackticks = text.substring(0, text.length - backticks.length);
-      console.log(`🚫 Hiding incomplete code block markers: "${backticks}"`);
       return beforeBackticks;
     }
   }
-  
+
   return text;
 }
 
@@ -138,44 +128,44 @@ function hideIncompleteCodeBlockMarkers(text: string): string {
 function hideIncompleteComponents(text: string, registry?: ComponentRegistry): { cleanText: string; bufferedComponent: string } {
   // Find the last occurrence of {{ (any component start, not just {{c:)
   const lastComponentStart = text.lastIndexOf('{{');
-  
+
   // Check if the last {{ is complete
   let lastComponentIsComplete = false;
-  
+
   if (lastComponentStart !== -1) {
     const textAfterComponentStart = text.substring(lastComponentStart);
-    
+
     // Quick check: does it have closing }}?
     let braceCount = 0;
     let inString = false;
     let escapeNext = false;
-    
+
     for (let i = 0; i < textAfterComponentStart.length; i++) {
       const char = textAfterComponentStart[i];
       const nextChar = textAfterComponentStart[i + 1];
-      
+
       if (escapeNext) {
         escapeNext = false;
         continue;
       }
-      
+
       if (char === '\\') {
         escapeNext = true;
         continue;
       }
-      
+
       if (char === '"') {
         inString = !inString;
         continue;
       }
-      
+
       if (inString) continue;
-      
+
       if (char === '{') {
         braceCount++;
       } else if (char === '}') {
         braceCount--;
-        
+
         if (braceCount === 1 && nextChar === '}') {
           lastComponentIsComplete = true;
           break;
@@ -183,53 +173,52 @@ function hideIncompleteComponents(text: string, registry?: ComponentRegistry): {
       }
     }
   }
-  
+
   // Hide single trailing { if no unclosed component
   if (text.endsWith('{') && !text.endsWith('{{') && (lastComponentStart === -1 || lastComponentIsComplete)) {
-    console.log('🚫 Hiding single trailing {');
     return { cleanText: text.slice(0, -1), bufferedComponent: '{' };
   }
-  
+
   if (lastComponentStart === -1) {
     // No component syntax found
     return { cleanText: text, bufferedComponent: '' };
   }
-  
+
   // Re-check completion (we already did this above, but keep for clarity)
   const textAfterComponentStart = text.substring(lastComponentStart);
-  
+
   // Count braces to find matching closing }}
   let braceCount = 0;
   let inString = false;
   let escapeNext = false;
   let foundClosing = false;
-  
+
   for (let i = 0; i < textAfterComponentStart.length; i++) {
     const char = textAfterComponentStart[i];
     const nextChar = textAfterComponentStart[i + 1];
-    
+
     if (escapeNext) {
       escapeNext = false;
       continue;
     }
-    
+
     if (char === '\\') {
       escapeNext = true;
       continue;
     }
-    
+
     if (char === '"') {
       inString = !inString;
       continue;
     }
-    
+
     if (inString) continue;
-    
+
     if (char === '{') {
       braceCount++;
     } else if (char === '}') {
       braceCount--;
-      
+
       // Check if this is the closing }} (two consecutive })
       // When braceCount hits 1, we're at the first } of the final }}
       if (braceCount === 1 && nextChar === '}') {
@@ -238,47 +227,31 @@ function hideIncompleteComponents(text: string, registry?: ComponentRegistry): {
       }
     }
   }
-  
+
   if (foundClosing) {
     // Component is complete, don't hide anything
-    console.log('✅ Complete component found, not hiding');
     return { cleanText: text, bufferedComponent: '' };
   }
-  
+
   // Component is incomplete - try to extract component name and insert skeleton
   const bufferedComponent = text.substring(lastComponentStart);
   let cleanText = text.substring(0, lastComponentStart);
-  
-  console.log('🔒 Buffering incomplete component:', {
-    cleanText: cleanText.substring(Math.max(0, cleanText.length - 50)),
-    bufferLength: bufferedComponent.length,
-    bufferPreview: bufferedComponent.substring(0, 100)
-  });
-  
+
   // Try to extract component name from incomplete syntax: {{c:"ComponentName"
   const componentNameMatch = bufferedComponent.match(/^\{\{c:\s*"([^"]+)"/);
-  
+
   if (componentNameMatch && registry) {
     const componentName = componentNameMatch[1];
     const componentDef = registry.get(componentName);
-    
+
     if (componentDef) {
-      // Check if we've started the props section: {{c:"Name",p:{
-      const hasPropsStart = /^\{\{c:\s*"[^"]+"\s*,\s*p:\s*\{/.test(bufferedComponent);
-      
       // Always insert empty component marker
       // It will be replaced by partial component marker once JSON becomes parseable
       const emptyComponentMarker = `\`__EMPTY_COMPONENT__${componentName}__\``;
       cleanText = cleanText + emptyComponentMarker;
-      
-      if (hasPropsStart) {
-        console.log('💀 Inserting empty component marker (props started, waiting for parseable JSON):', componentName);
-      } else {
-        console.log('💀 Inserting empty component marker (props not started yet):', componentName);
-      }
     }
   }
-  
+
   return { cleanText, bufferedComponent };
 }
 
@@ -294,19 +267,19 @@ function fixIncompleteBold(text: string): string {
     boldMarkers.push(index);
     index += 2;
   }
-  
+
   // If we have an odd number of **, the last one is unclosed
   if (boldMarkers.length % 2 === 1) {
     // Get the position of the last unclosed **
     const lastMarkerPos = boldMarkers[boldMarkers.length - 1];
     const textAfterLastMarker = text.substring(lastMarkerPos + 2);
-    
+
     // Check if text ends with ** (no content after)
     if (text.endsWith('**') && textAfterLastMarker.length === 0) {
       // Complete with zero-width space: **\u200B** (empty bold = invisible)
       return text + '\u200B**';
     }
-    
+
     // If there's content after the last **, complete it
     if (textAfterLastMarker.trim().length > 0) {
       // Check if text ends with a single * (likely the first * of closing **)
@@ -316,16 +289,16 @@ function fixIncompleteBold(text: string): string {
         // Remove the trailing single *
         contentToClose = textAfterLastMarker.slice(0, -1);
       }
-      
+
       // Insert closing ** before any trailing whitespace
       const trimmed = contentToClose.trimEnd();
       const trailingWhitespace = contentToClose.substring(trimmed.length);
       const beforeWhitespace = text.substring(0, lastMarkerPos + 2 + trimmed.length);
-      
+
       return beforeWhitespace + '**' + trailingWhitespace;
     }
   }
-  
+
   return text;
 }
 
@@ -351,24 +324,24 @@ function fixIncompleteItalic(text: string): string {
       }
       index++;
     }
-    
+
     // If we have an odd number of single *, the last one is unclosed
     if (singleStars.length % 2 === 1) {
       const lastStarPos = singleStars[singleStars.length - 1];
       const textAfterLastStar = text.substring(lastStarPos + 1);
-      
+
       // If text ends with * and no content after, complete with zero-width space
       if (textAfterLastStar.length === 0) {
         return text + '\u200B*';
       }
-      
+
       // If there's content after the last *, complete it normally
       if (textAfterLastStar.trim().length > 0) {
         return text + '*';
       }
     }
   }
-  
+
   // Handle incomplete italic with content: *text without closing *
   // Use regex that doesn't match **
   return text.replace(
@@ -379,12 +352,12 @@ function fixIncompleteItalic(text: string): string {
       if (matchIndex > 0 && text[matchIndex - 1] === '*') {
         return match; // It's part of **, don't change
       }
-      
+
       // Check if there's already a closing * in the content
       if (content.includes('*')) {
         return match; // Already closed, don't add another
       }
-      
+
       // Insert closing * before trailing whitespace
       const trimmed = content.trimEnd();
       const trailingWhitespace = content.substring(trimmed.length);
@@ -414,24 +387,24 @@ function fixIncompleteCode(text: string): string {
       }
       index++;
     }
-    
+
     // If we have an odd number of single `, the last one is unclosed
     if (singleBackticks.length % 2 === 1) {
       const lastBacktickPos = singleBackticks[singleBackticks.length - 1];
       const textAfterLastBacktick = text.substring(lastBacktickPos + 1);
-      
+
       // If text ends with ` and no content after, complete with zero-width space
       if (textAfterLastBacktick.length === 0) {
         return text + '\u200B`';
       }
-      
+
       // If there's content after the last `, complete it normally
       if (textAfterLastBacktick.trim().length > 0) {
         return text + '`';
       }
     }
   }
-  
+
   // Handle incomplete code with content: `code without closing `
   // Use regex that doesn't match ```
   return text.replace(
@@ -442,12 +415,12 @@ function fixIncompleteCode(text: string): string {
       if (matchIndex > 0 && text[matchIndex - 1] === '`') {
         return match; // Part of ```, don't change
       }
-      
+
       // Check if there's already a closing ` in the content
       if (content.includes('`')) {
         return match; // Already closed, don't add another
       }
-      
+
       // Insert closing ` before trailing whitespace
       const trimmed = content.trimEnd();
       const trailingWhitespace = content.substring(trimmed.length);
@@ -468,32 +441,32 @@ function fixIncompleteCodeBlock(text: string): string {
     codeBlockMarkers.push(index);
     index += 3;
   }
-  
+
   // If we have an odd number of ```, the last one is unclosed
   if (codeBlockMarkers.length % 2 === 1) {
     const lastMarkerPos = codeBlockMarkers[codeBlockMarkers.length - 1];
     const textAfterLastMarker = text.substring(lastMarkerPos + 3);
-    
+
     // Check if text ends with ``` (no content after)
     if (text.endsWith('```') && textAfterLastMarker.length === 0) {
       // Complete with zero-width space: ```\u200B``` (empty code block = invisible)
       return text + '\u200B```';
     }
-    
+
     // If there's content after the last ```, complete it
     if (textAfterLastMarker.trim().length > 0) {
       const hasNewline = textAfterLastMarker.includes('\n');
-      
+
       if (!hasNewline) {
         // Has language but no newline yet - add newline to show code block
         return text + '\n```';
       }
-      
+
       // Has newline and content - complete normally
       return text + '\n```';
     }
   }
-  
+
   return text;
 }
 
@@ -510,13 +483,13 @@ function fixIncompleteLink(text: string): string {
       break;
     }
   }
-  
+
   if (lastOpenBracket === -1) {
     return text; // No unclosed bracket found
   }
-  
+
   const afterBracket = text.substring(lastOpenBracket);
-  
+
   // Check if we have [text] with ( after
   const withParenMatch = afterBracket.match(/^\[([^\]]*)\]\(/);
   if (withParenMatch) {
@@ -528,21 +501,21 @@ function fixIncompleteLink(text: string): string {
     }
     return text;
   }
-  
+
   // Check if we have [text] without (
   const withClosingBracketMatch = afterBracket.match(/^\[([^\]]*)\]([^(]*)$/);
   if (withClosingBracketMatch) {
     // Has [text] but no ( - complete to [text]()
     return text + '()';
   }
-  
+
   // Check if we have [text without closing ]
   const withoutClosingBracketMatch = afterBracket.match(/^\[([^\]]*)$/);
   if (withoutClosingBracketMatch) {
     // Has [text - complete to [text]()
     return text + ']()';
   }
-  
+
   return text;
 }
 
@@ -559,13 +532,13 @@ function fixIncompleteList(text: string): string {
 
     // Check if this is a list item
     const listMatch = line.match(/^(\s*)([-*+])(\s+)(.+)$/);
-    
+
     if (listMatch) {
       processedLines.push(line);
-      
+
       // If next line exists and is not a list item or empty, add spacing
-      if (nextLine !== undefined && 
-          !nextLine.match(/^(\s*)([-*+])(\s+)/) && 
+      if (nextLine !== undefined &&
+          !nextLine.match(/^(\s*)([-*+])(\s+)/) &&
           nextLine.trim() !== '') {
         // Add an empty line after the list if the next line is not part of the list
         if (i === lines.length - 1 || !nextLine.match(/^(\s*)([-*+])(\s+)/)) {
@@ -593,10 +566,10 @@ function fixIncompleteHeadings(text: string): string {
 
     // Check if this is a heading
     const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
-    
+
     if (headingMatch) {
       processedLines.push(line);
-      
+
       // Ensure proper spacing after headings
       if (nextLine !== undefined && nextLine.trim() !== '') {
         processedLines.push('');
@@ -675,28 +648,28 @@ export function isMarkdownIncomplete(text: string): boolean {
     let inString = false;
     let escapeNext = false;
     let foundClosing = false;
-    
+
     for (let i = 0; i < textAfterComponentStart.length; i++) {
       const char = textAfterComponentStart[i];
       const nextChar = textAfterComponentStart[i + 1];
-      
+
       if (escapeNext) {
         escapeNext = false;
         continue;
       }
-      
+
       if (char === '\\') {
         escapeNext = true;
         continue;
       }
-      
+
       if (char === '"') {
         inString = !inString;
         continue;
       }
-      
+
       if (inString) continue;
-      
+
       if (char === '{') {
         braceCount++;
       } else if (char === '}') {
@@ -707,7 +680,7 @@ export function isMarkdownIncomplete(text: string): boolean {
         }
       }
     }
-    
+
     if (!foundClosing) {
       return true;
     }
@@ -737,7 +710,6 @@ export function updateIncompleteTagState(
 ): IncompleteTagState {
   // If text length decreased (stepping backward), reset and rebuild from scratch
   if (newText.length < state.previousTextLength) {
-    console.log('🔄 Text length decreased - resetting state and rebuilding from scratch');
     // Reset to initial state and rebuild incrementally
     let resetState = INITIAL_INCOMPLETE_STATE;
     // Rebuild state character by character up to new length
@@ -752,15 +724,15 @@ export function updateIncompleteTagState(
     }
     return resetState;
   }
-  
+
   // Extract new characters that were added
   const newChars = newText.slice(state.previousTextLength);
-  
+
   if (newChars.length === 0) {
     // No new characters, return state unchanged
     return state;
   }
-  
+
   // Process the new characters
   return processCharacterUpdates(state, newText, newChars);
 }
@@ -779,17 +751,16 @@ function processCharacterUpdates(
   let tagCounts = { ...state.tagCounts };
   let inCodeBlock = state.inCodeBlock;
   let inInlineCode = state.inInlineCode;
-  
+
   // CRITICAL: If we're already in a code block, clean up any invalid tags first
   if (inCodeBlock) {
     const nonCodeBlockTags = stack.filter(tag => tag.type !== 'codeBlock');
     if (nonCodeBlockTags.length > 0) {
-      console.log('🧹 Pre-cleanup: Removing tags found at start of processing (inCodeBlock=true):', nonCodeBlockTags.map(t => t.type));
       stack = stack.filter(tag => tag.type === 'codeBlock');
       tagCounts = { ...tagCounts, bold: 0, italic: 0, code: 0, link: 0, component: 0 };
     }
   }
-  
+
   // Process each new character
   for (let i = 0; i < newChars.length; i++) {
     const position = state.previousTextLength + i;
@@ -797,9 +768,9 @@ function processCharacterUpdates(
     const prevChar = i > 0 ? newChars[i - 1] : (state.previousTextLength > 0 ? fullText[position - 1] : '');
     const nextChar = newChars[i + 1];
     const nextChar2 = newChars[i + 2];
-    
+
     // Check for opening markers
-    
+
     // Code blocks: ``` (check for 3 backticks)
     // This is the ONLY markdown processing we do inside code blocks
     if (char === '`' && nextChar === '`' && nextChar2 === '`') {
@@ -815,14 +786,10 @@ function processCharacterUpdates(
       } else {
         // Open new code block - remove any incomplete tags that shouldn't be in code blocks
         // Clean up any markdown tags that were opened before entering code block
-        const tagsToRemove = stack.filter(tag => tag.type !== 'codeBlock');
-        if (tagsToRemove.length > 0) {
-          console.log('🧹 Cleaning up tags before entering code block:', tagsToRemove.map(t => t.type));
-        }
         stack = stack.filter(tag => tag.type === 'codeBlock');
         tagCounts = { ...tagCounts, bold: 0, italic: 0, code: 0, link: 0, component: 0 };
         inInlineCode = false; // Reset inline code when entering code block
-        
+
         stack.push({
           type: 'codeBlock',
           position,
@@ -831,31 +798,29 @@ function processCharacterUpdates(
         });
         tagCounts.codeBlock++;
         inCodeBlock = true; // Enter code block context
-        console.log('📦 Entered code block at position', position, '- inCodeBlock:', inCodeBlock);
       }
       i += 2; // Skip next 2 characters
       continue;
     }
-    
+
     // If we're inside a code block, skip ALL other markdown processing
     if (inCodeBlock) {
       // Safety check: remove any markdown tags that shouldn't be in code blocks
       // This handles edge cases where tags might have been added before inCodeBlock was set
       const nonCodeBlockTags = stack.filter(tag => tag.type !== 'codeBlock');
       if (nonCodeBlockTags.length > 0) {
-        console.log('🧹 Removing tags found inside code block:', nonCodeBlockTags.map(t => t.type));
         stack = stack.filter(tag => tag.type === 'codeBlock');
         tagCounts = { ...tagCounts, bold: 0, italic: 0, code: 0, link: 0, component: 0 };
       }
       continue;
     }
-    
+
     // Bold: ** (check for 2 asterisks) - skip if in code block
     if (char === '*' && !inCodeBlock) {
       // Check if this is part of a ** pair
       const isBoldOpening = nextChar === '*' && prevChar !== '*';
       const isBoldClosing = prevChar === '*' && nextChar !== '*';
-      
+
       if (isBoldOpening || isBoldClosing) {
         // If we're the second * of an opening **, we might have an italic from the first *
         // Remove it if present
@@ -866,7 +831,7 @@ function processCharacterUpdates(
             tagCounts.italic--;
           }
         }
-        
+
         // Check if this closes an existing bold (LIFO - find last occurrence)
         const boldIndex = stack.map((tag, idx) => tag.type === 'bold' ? idx : -1)
           .filter(idx => idx !== -1)
@@ -895,21 +860,21 @@ function processCharacterUpdates(
           });
           tagCounts.bold++;
         }
-        
+
         if (isBoldOpening) {
           i += 1; // Skip next character
         }
         continue;
       }
     }
-    
+
     // Inline code: ` (single backtick, but skip if it's part of ```)
     if (char === '`') {
       // Skip if this is part of a ``` sequence
-      const isPartOfCodeBlock = (nextChar === '`' && nextChar2 === '`') || 
+      const isPartOfCodeBlock = (nextChar === '`' && nextChar2 === '`') ||
                                 (prevChar === '`' && nextChar === '`') ||
                                 (prevChar === '`' && (i >= 2 ? newChars[i - 2] : fullText[position - 2]) === '`');
-      
+
       if (!isPartOfCodeBlock) {
         // Check if this closes an existing code (LIFO - find last occurrence)
         const codeIndex = stack.map((tag, idx) => tag.type === 'code' ? idx : -1)
@@ -934,20 +899,20 @@ function processCharacterUpdates(
         continue;
       }
     }
-    
+
     // Italic: * (single asterisk, not part of **) - skip if in code block
     if (char === '*' && prevChar !== '*' && nextChar !== '*' && !inCodeBlock) {
       // Check if there's an unclosed bold tag AND prev char is not whitespace
       // This means it's likely the first * of a closing **
       const hasBoldTag = stack.some(tag => tag.type === 'bold');
       const prevIsWhitespace = prevChar === ' ' || prevChar === '\n' || prevChar === '\t' || prevChar === '';
-      
+
       if (hasBoldTag && !prevIsWhitespace) {
         // Don't add - this is likely the first * of a closing **
         // Skip processing this character
         continue;
       }
-      
+
       // Check if this closes an existing italic (LIFO - find last occurrence)
       const italicIndex = stack.map((tag, idx) => tag.type === 'italic' ? idx : -1)
         .filter(idx => idx !== -1)
@@ -968,11 +933,10 @@ function processCharacterUpdates(
       }
       continue;
     }
-    
+
     // Links: [ (but only if NOT in code context)
     if (char === '[' && !inCodeBlock && !inInlineCode) {
       // Open new link
-      console.log('🔗 Opening link at position', position, '- inCodeBlock:', inCodeBlock, '- inInlineCode:', inInlineCode);
       stack.push({
         type: 'link',
         position,
@@ -982,12 +946,7 @@ function processCharacterUpdates(
       tagCounts.link++;
       continue;
     }
-    
-    // Debug: log if we're trying to process a [ inside a code block
-    if (char === '[' && inCodeBlock) {
-      console.log('⚠️ Ignoring [ at position', position, '- inside code block');
-    }
-    
+
     // Links: closing ) after ] - skip if in code block
     if (char === ')' && !inCodeBlock) {
       // Find most recent link
@@ -1005,7 +964,7 @@ function processCharacterUpdates(
       }
       continue;
     }
-    
+
     // Components: {{ (but only if NOT in code context)
     if (char === '{' && nextChar === '{' && !inCodeBlock && !inInlineCode) {
       // Track ANY {{ as potential component when not in code
@@ -1019,7 +978,7 @@ function processCharacterUpdates(
       i += 1; // Skip next character
       continue;
     }
-    
+
     // Components: closing }} - skip if in code block
     if (char === '}' && nextChar === '}' && !inCodeBlock) {
       // Find most recent component (LIFO - find last occurrence)
@@ -1035,20 +994,19 @@ function processCharacterUpdates(
       }
     }
   }
-  
+
   // FINAL SAFETY CHECK: If we're in a code block, ensure no markdown tags remain
   if (inCodeBlock) {
     const nonCodeBlockTags = stack.filter(tag => tag.type !== 'codeBlock');
     if (nonCodeBlockTags.length > 0) {
-      console.log('🧹 Final cleanup: Removing tags found at end of processing (inCodeBlock=true):', nonCodeBlockTags.map(t => t.type));
       stack = stack.filter(tag => tag.type === 'codeBlock');
       tagCounts = { ...tagCounts, bold: 0, italic: 0, code: 0, link: 0, component: 0 };
     }
   }
-  
+
   // Calculate earliest position (bottom of stack)
   const earliestPosition = stack.length > 0 ? stack[0].position : fullText.length;
-  
+
   return {
     stack,
     earliestPosition,
@@ -1069,14 +1027,14 @@ export function optimizeForStreaming(
 ): string {
   // For very long texts, we might want to limit processing to recent changes
   const MAX_PROCESSING_LENGTH = 10000;
-  
+
   if (text.length > MAX_PROCESSING_LENGTH) {
     // Process only the last portion that's likely to contain incomplete markdown
     const recentText = text.slice(-MAX_PROCESSING_LENGTH);
     const beforeText = text.slice(0, -MAX_PROCESSING_LENGTH);
-    
+
     return beforeText + fixIncompleteMarkdown(recentText, state, registry);
   }
-  
+
   return fixIncompleteMarkdown(text, state, registry);
 }
