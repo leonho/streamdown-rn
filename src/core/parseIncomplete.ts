@@ -521,65 +521,22 @@ function fixIncompleteLink(text: string): string {
 
 /**
  * Fix incomplete list formatting
+ * NOTE: Disabled - adding extra newlines causes visual differences between
+ * streaming (when incomplete tags exist) and completed states (early return).
+ * The markdown parser handles list spacing correctly on its own.
  */
 function fixIncompleteList(text: string): string {
-  const lines = text.split('\n');
-  const processedLines: string[] = [];
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const nextLine = lines[i + 1];
-
-    // Check if this is a list item
-    const listMatch = line.match(/^(\s*)([-*+])(\s+)(.+)$/);
-
-    if (listMatch) {
-      processedLines.push(line);
-
-      // If next line exists and is not a list item or empty, add spacing
-      if (nextLine !== undefined &&
-          !nextLine.match(/^(\s*)([-*+])(\s+)/) &&
-          nextLine.trim() !== '') {
-        // Add an empty line after the list if the next line is not part of the list
-        if (i === lines.length - 1 || !nextLine.match(/^(\s*)([-*+])(\s+)/)) {
-          processedLines.push('');
-        }
-      }
-    } else {
-      processedLines.push(line);
-    }
-  }
-
-  return processedLines.join('\n');
+  return text;
 }
 
 /**
  * Fix incomplete heading formatting
+ * NOTE: Disabled - adding extra newlines causes visual differences between
+ * streaming (when incomplete tags exist) and completed states (early return).
+ * The markdown parser handles heading spacing correctly on its own.
  */
 function fixIncompleteHeadings(text: string): string {
-  const lines = text.split('\n');
-  const processedLines: string[] = [];
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const nextLine = lines[i + 1];
-
-    // Check if this is a heading
-    const headingMatch = line.match(/^(#{1,6})\s+(.+)$/);
-
-    if (headingMatch) {
-      processedLines.push(line);
-
-      // Ensure proper spacing after headings
-      if (nextLine !== undefined && nextLine.trim() !== '') {
-        processedLines.push('');
-      }
-    } else {
-      processedLines.push(line);
-    }
-  }
-
-  return processedLines.join('\n');
+  return text;
 }
 
 /**
